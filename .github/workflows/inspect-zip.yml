@@ -1,0 +1,29 @@
+
+name: Inspect ZIP
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect ZIP
+        run: |
+          echo "=== ZIP FILE ==="
+          ls -lh AutoClicker_iOS_Xcode_Project.zip
+
+          echo "=== ZIP CONTENTS ==="
+          unzip -l AutoClicker_iOS_Xcode_Project.zip
+
+          echo "=== EXTRACT ==="
+          mkdir source
+          unzip -q AutoClicker_iOS_Xcode_Project.zip -d source
+
+          echo "=== XCODE PROJECTS ==="
+          find source \( -name '*.xcodeproj' -o -name '*.xcworkspace' -o -name '*.xcscheme' \) -print
+
+          echo "=== FILE LIST ==="
+          find source -maxdepth 5 -type f | head -200
