@@ -28,4 +28,5 @@ jobs:
           find source \( -name '*.xcodeproj' -o -name '*.xcworkspace' -o -name '*.xcscheme' \) -print
 
           echo "=== FILE LIST ==="
-          find source -maxdepth 5 -type f | head -200
+                    echo "=== XCODE SCHEME ==="
+          xcodebuild -list -project source/AutoClickerIOS.xcodeproj
