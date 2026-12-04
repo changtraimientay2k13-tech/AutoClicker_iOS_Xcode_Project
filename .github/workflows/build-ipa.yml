@@ -1,4 +1,4 @@
-name: Build iOS App
+name: Build iOS IPA
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
 
 jobs:
   build:
-    name: Build iOS Project
+    name: Build Unsigned IPA
     runs-on: macos-latest
 
     steps:
@@ -18,24 +18,28 @@ jobs:
         with:
           xcode-version: latest
 
-      - name: Auto-find and Build
+      - name: Build and Package IPA
         run: |
-          # Tự động giải nén nếu có file .zip trong thư mục
           find . -maxdepth 2 -name "*.zip" -exec unzip -o {} \;
-          
-          # Tự động tìm đường dẫn file .xcodeproj
           PROJ_PATH=$(find . -name "*.xcodeproj" | head -n 1)
-          echo "Tim thay project tai: $PROJ_PATH"
-          
-          if [ -z "$PROJ_PATH" ]; then
-            echo "Khong tim thay file .xcodeproj nao!"
-            ls -la
-            exit 1
-          fi
-          
-          # Tự động lấy tên Scheme đầu tiên của project
           SCHEME=$(xcodebuild -list -project "$PROJ_PATH" | awk '/Schemes:/{getline; print $1}')
-          echo "Su dung Scheme: $SCHEME"
-          
-          # Chạy build tự động với iPhone Air
-          xcodebuild -project "$PROJ_PATH" -scheme "$SCHEME" -sdk iphonesimulator -destination "platform=iOS Simulator,name=iPhone Air" clean build
+
+          xcodebuild -project "$PROJ_PATH" \
+            -scheme "$SCHEME" \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            clean build
+
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -r AutoClicker.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoClicker-IPA
+          path: AutoClicker.ipa
