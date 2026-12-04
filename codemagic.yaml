@@ -1,44 +1,59 @@
-
 workflows:
-  ios-build:
-    name: AutoClicker iOS Signed Build
-    max_build_duration: 60
-    instance_type: mac_mini_m2
+ios-workflow:
+name: AutoClicker iOS Signed Build
+max_build_duration: 60
+instance_type: mac_mini_m2
 
-    environment:
-      xcode: latest
-
-      ios_signing:
-        distribution_type: ad_hoc
-        bundle_identifier: com.oQy.OIQOTNB
-
-    scripts:
-      - name: Extract project
-        script: |
-          set -e
-          mkdir -p source
-          unzip -o AutoClicker_iOS_Xcode_Project.zip -d source
-
-      - name: Verify Xcode project
-        script: |
-          set -e
-          test -d source/AutoClickerIOS.xcodeproj
-          xcodebuild -list \
-            -project source/AutoClickerIOS.xcodeproj
-
-      - name: Set up code signing
-        script: |
-          set -e
-          xcode-project use-profiles
-
-      - name: Build and sign IPA
-        script: |
-          set -e
-          xcode-project build-ipa \
-            --project source/AutoClickerIOS.xcodeproj \
-            --scheme AutoClickerIOS \
-            --config Release
-
-    artifacts:
-      - build/ios/ipa/*.ipa
-      - /tmp/xcodebuild_logs/*.log
+environment:
+  xcode: 27.2
+  ios_signing:
+    distribution_type: ad_hoc
+    bundle_identifier: com.oQy.OIQOTNB
+  vars:
+    XCODE_PROJECT: "source/AutoClickerIOS.xcodeproj"
+    XCODE_SCHEME: "AutoClickerIOS"
+    BUILD_CONFIGURATION: "Release"
+scripts:
+  - name: Check Xcode Project
+    script: |
+      set -euo pipefail
+      echo "=== CHECK PROJECT ==="
+      if [ ! -d "$XCODE_PROJECT" ]; then
+        echo "ERROR: Xcode project not found!"
+        echo "Searching for project files..."
+        find . -name "*.xcodeproj" -o -name "*.xcworkspace"
+        exit 1
+      fi
+      echo "Project found: $XCODE_PROJECT"
+      echo "=== AVAILABLE SCHEMES ==="
+      xcodebuild -list -project "$XCODE_PROJECT"
+  - name: Configure Code Signing
+    script: |
+      set -euo pipefail
+      echo "=== CONFIGURE SIGNING ==="
+      xcode-project use-profiles
+  - name: Build and Export IPA
+    script: |
+      set -euo pipefail
+      echo "=== BUILD IPA ==="
+      xcode-project build-ipa \
+        --project "$XCODE_PROJECT" \
+        --scheme "$XCODE_SCHEME" \
+        --config "$BUILD_CONFIGURATION" \
+        --verbose
+  - name: Verify IPA
+    script: |
+      set -euo pipefail
+      echo "=== SEARCH IPA ==="
+      find build -name "*.ipa" -type f
+      IPA_FILE=$(find build -name "*.ipa" -type f | head -n 1)
+      if [ -z "$IPA_FILE" ]; then
+        echo "ERROR: IPA file was not generated!"
+        exit 1
+      fi
+      echo "SUCCESS: IPA GENERATED"
+      ls -lh "$IPA_FILE"
+artifacts:
+  - build/ios/ipa/*.ipa
+  - /tmp/xcodebuild_logs/*.log
+  - /var/folders/*/*/*/T/codemagic-*.log
