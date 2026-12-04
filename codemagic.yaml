@@ -1,59 +1,98 @@
-workflows:
-ios-workflow:
-name: AutoClicker iOS Signed Build
-max_build_duration: 60
-instance_type: mac_mini_m2
 
-environment:
-  xcode: 27.2
-  ios_signing:
-    distribution_type: ad_hoc
-    bundle_identifier: com.oQy.OIQOTNB
-  vars:
-    XCODE_PROJECT: "source/AutoClickerIOS.xcodeproj"
-    XCODE_SCHEME: "AutoClickerIOS"
-    BUILD_CONFIGURATION: "Release"
-scripts:
-  - name: Check Xcode Project
-    script: |
-      set -euo pipefail
-      echo "=== CHECK PROJECT ==="
-      if [ ! -d "$XCODE_PROJECT" ]; then
-        echo "ERROR: Xcode project not found!"
-        echo "Searching for project files..."
-        find . -name "*.xcodeproj" -o -name "*.xcworkspace"
-        exit 1
-      fi
-      echo "Project found: $XCODE_PROJECT"
-      echo "=== AVAILABLE SCHEMES ==="
-      xcodebuild -list -project "$XCODE_PROJECT"
-  - name: Configure Code Signing
-    script: |
-      set -euo pipefail
-      echo "=== CONFIGURE SIGNING ==="
-      xcode-project use-profiles
-  - name: Build and Export IPA
-    script: |
-      set -euo pipefail
-      echo "=== BUILD IPA ==="
-      xcode-project build-ipa \
-        --project "$XCODE_PROJECT" \
-        --scheme "$XCODE_SCHEME" \
-        --config "$BUILD_CONFIGURATION" \
-        --verbose
-  - name: Verify IPA
-    script: |
-      set -euo pipefail
-      echo "=== SEARCH IPA ==="
-      find build -name "*.ipa" -type f
-      IPA_FILE=$(find build -name "*.ipa" -type f | head -n 1)
-      if [ -z "$IPA_FILE" ]; then
-        echo "ERROR: IPA file was not generated!"
-        exit 1
-      fi
-      echo "SUCCESS: IPA GENERATED"
-      ls -lh "$IPA_FILE"
-artifacts:
-  - build/ios/ipa/*.ipa
-  - /tmp/xcodebuild_logs/*.log
-  - /var/folders/*/*/*/T/codemagic-*.log
+workflows:
+  ios-workflow:
+    name: AutoClicker iOS Signed Build
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+
+    environment:
+      xcode: 27.2
+
+      ios_signing:
+        distribution_type: ad_hoc
+        bundle_identifier: com.oQy.OIQOTNB
+
+      vars:
+        XCODE_SCHEME: "AutoClickerIOS"
+        BUILD_CONFIGURATION: "Release"
+
+    scripts:
+      - name: Extract and Find Xcode Project
+        script: |
+          set -euo pipefail
+
+          mkdir -p source
+
+          PROJECT=$(find . -type d -name "*.xcodeproj" -print -quit)
+
+          if [ -z "$PROJECT" ]; then
+            ZIP_FILE=$(find . -type f -name "*.zip" -print -quit)
+
+            if [ -z "$ZIP_FILE" ]; then
+              echo "ERROR: No ZIP file found!"
+              exit 1
+            fi
+
+            echo "Extracting: $ZIP_FILE"
+            unzip -o "$ZIP_FILE" -d source
+          fi
+
+          PROJECT=$(find . -type d -name "AutoClickerIOS.xcodeproj" -print -quit)
+
+          if [ -z "$PROJECT" ]; then
+            echo "ERROR: AutoClickerIOS.xcodeproj not found!"
+            find . -name "*.xcodeproj"
+            exit 1
+          fi
+
+          echo "PROJECT_PATH=$PROJECT"
+
+          xcodebuild -list -project "$PROJECT"
+
+      - name: Configure Code Signing
+        script: |
+          set -euo pipefail
+
+          echo "=== CONFIGURE SIGNING ==="
+
+          xcode-project use-profiles
+
+      - name: Build and Export IPA
+        script: |
+          set -euo pipefail
+
+          PROJECT=$(find . -type d -name "AutoClickerIOS.xcodeproj" -print -quit)
+
+          if [ -z "$PROJECT" ]; then
+            echo "ERROR: Project not found!"
+            exit 1
+          fi
+
+          echo "=== BUILD IPA ==="
+
+          xcode-project build-ipa \
+            --project "$PROJECT" \
+            --scheme "$XCODE_SCHEME" \
+            --config "$BUILD_CONFIGURATION" \
+            --verbose
+
+      - name: Verify IPA
+        script: |
+          set -euo pipefail
+
+          echo "=== VERIFY IPA ==="
+
+          IPA_FILE=$(find . -type f -name "*.ipa" -print -quit)
+
+          if [ -z "$IPA_FILE" ]; then
+            echo "ERROR: IPA NOT FOUND!"
+            exit 1
+          fi
+
+          echo "SUCCESS: IPA GENERATED"
+          ls -lh "$IPA_FILE"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - "**/*.ipa"
+      - /tmp/xcodebuild_logs/*.log
