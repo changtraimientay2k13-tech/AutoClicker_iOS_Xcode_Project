@@ -37,5 +37,5 @@ jobs:
           SCHEME=$(xcodebuild -list -project "$PROJ_PATH" | awk '/Schemes:/{getline; print $1}')
           echo "Su dung Scheme: $SCHEME"
           
-          # Chạy build tự động
-          xcodebuild -project "$PROJ_PATH" -scheme "$SCHEME" -sdk iphonesimulator -destination "platform=iOS Simulator,name=iPhone 16" clean build
+          # Chạy build tự động với iPhone Air
+          xcodebuild -project "$PROJ_PATH" -scheme "$SCHEME" -sdk iphonesimulator -destination "platform=iOS Simulator,name=iPhone Air" clean build
