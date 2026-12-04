@@ -1,98 +1,47 @@
-
 workflows:
-  ios-workflow:
-    name: AutoClicker iOS Signed Build
-    max_build_duration: 60
+  ios-manual-workflow:
+    name: iOS Manual Code Signing
+    max_build_duration: 120
     instance_type: mac_mini_m2
-
     environment:
-      xcode: 27.2
-
       ios_signing:
-        distribution_type: ad_hoc
-        bundle_identifier: com.oQy.OIQOTNB
-
+        # Cấu hình thủ công: Bạn cần tải certificate và provisioning profile 
+        # lên phần Code Signing trên giao diện Codemagic, hoặc định nghĩa các biến ở đây.
+        distribution_type: development # Hoặc app_store, ad_hoc, enterprise
+        bundle_identifier: com.yourcompany.AutoClickerIOS
       vars:
+        XCODE_PROJECT: "source/AutoClickerIOS.xcodeproj"
         XCODE_SCHEME: "AutoClickerIOS"
-        BUILD_CONFIGURATION: "Release"
-
     scripts:
-      - name: Extract and Find Xcode Project
+      - name: Set up keychain and provisioning profiles
         script: |
-          set -euo pipefail
-
-          mkdir -p source
-
-          PROJECT=$(find . -type d -name "*.xcodeproj" -print -quit)
-
-          if [ -z "$PROJECT" ]; then
-            ZIP_FILE=$(find . -type f -name "*.zip" -print -quit)
-
-            if [ -z "$ZIP_FILE" ]; then
-              echo "ERROR: No ZIP file found!"
-              exit 1
-            fi
-
-            echo "Extracting: $ZIP_FILE"
-            unzip -o "$ZIP_FILE" -d source
-          fi
-
-          PROJECT=$(find . -type d -name "AutoClickerIOS.xcodeproj" -print -quit)
-
-          if [ -z "$PROJECT" ]; then
-            echo "ERROR: AutoClickerIOS.xcodeproj not found!"
-            find . -name "*.xcodeproj"
-            exit 1
-          fi
-
-          echo "PROJECT_PATH=$PROJECT"
-
-          xcodebuild -list -project "$PROJECT"
-
-      - name: Configure Code Signing
+          # Khởi tạo keychain để Codemagic quản lý chứng chỉ bảo mật
+          keychain initialize
+          
+          # Tải và cài đặt các chứng chỉ/profile đã cấu hình trên Codemagic UI vào keychain
+          # (Lệnh này yêu cầu bạn đã cấu hình App Store Connect API key hoặc Certificate/Profile trong Codemagic settings)
+          app-store-connect fetch-signing-files
+          
+          # Thêm profile vào hệ thống để xcodebuild có thể nhìn thấy
+          profiles-manager import-profiles
+          
+      - name: Build ipa for distribution
         script: |
-          set -euo pipefail
-
-          echo "=== CONFIGURE SIGNING ==="
-
-          xcode-project use-profiles
-
-      - name: Build and Export IPA
-        script: |
-          set -euo pipefail
-
-          PROJECT=$(find . -type d -name "AutoClickerIOS.xcodeproj" -print -quit)
-
-          if [ -z "$PROJECT" ]; then
-            echo "ERROR: Project not found!"
-            exit 1
-          fi
-
-          echo "=== BUILD IPA ==="
-
+          # Sử dụng lệnh build-ipa tích hợp sẵn của Codemagic CLI để tự động xử lý archive và export
           xcode-project build-ipa \
-            --project "$PROJECT" \
+            --project "$XCODE_PROJECT" \
             --scheme "$XCODE_SCHEME" \
-            --config "$BUILD_CONFIGURATION" \
-            --verbose
-
-      - name: Verify IPA
-        script: |
-          set -euo pipefail
-
-          echo "=== VERIFY IPA ==="
-
-          IPA_FILE=$(find . -type f -name "*.ipa" -print -quit)
-
-          if [ -z "$IPA_FILE" ]; then
-            echo "ERROR: IPA NOT FOUND!"
-            exit 1
-          fi
-
-          echo "SUCCESS: IPA GENERATED"
-          ls -lh "$IPA_FILE"
-
+            --config "Release" \
+            --code-sign-style "Manual"
+            
     artifacts:
       - build/ios/ipa/*.ipa
-      - "**/*.ipa"
-      - /tmp/xcodebuild_logs/*.log
+      - /tmp/*.log
+      - ~/Library/Developer/Xcode/DerivedData/**/*.xcresult
+    publishing:
+      email:
+        recipients:
+          - your-email@example.com
+        notify:
+          success: true
+          failure: true
